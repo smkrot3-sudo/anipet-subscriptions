@@ -418,15 +418,12 @@ h1, h2, h3 { text-wrap: balance; margin: 0; }
 .stat-tile.stat-orange .stat-value { color: var(--orange); }
 .stat-tile.stat-waiting { background: var(--waiting-bg); }
 .stat-tile.stat-waiting .stat-value { color: var(--waiting); }
-.stat-tile.stat-renew { background: var(--renew-bg); }
-.stat-tile.stat-renew .stat-value { color: var(--renew); }
 .stat-tile.stat-stuck { background: var(--red-bg); }
 .stat-tile.stat-stuck .stat-value { color: var(--red); }
 
 .stat-tile.stat-green .stat-label::before { content: "📣 "; }
 .stat-tile.stat-orange .stat-label::before { content: "⏳ "; }
 .stat-tile.stat-waiting .stat-label::before { content: "🐾 "; }
-.stat-tile.stat-renew .stat-label::before { content: "🦴 "; }
 .stat-tile.stat-stuck .stat-label::before { content: "💬 "; }
 
 .stat-strip--inline {
@@ -796,15 +793,6 @@ tr.row-unknown { background: var(--unknown-bg); }
 	border-color: var(--red);
 }
 
-.bag-gauge {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	font-variant-numeric: tabular-nums;
-	font-weight: 600;
-}
-.bag-gauge svg { flex: none; display: block; }
-
 td.date-cell, .date-cell { font-variant-numeric: tabular-nums; color: var(--ink-secondary); }
 
 .date-cell.has-interval {
@@ -1042,11 +1030,6 @@ td.date-cell, .date-cell { font-variant-numeric: tabular-nums; color: var(--ink-
 }
 
 #history-list .history-row { align-items: center; }
-#history-list .hist-bags {
-	font-size: 12.5px;
-	color: var(--ink-muted);
-	white-space: nowrap;
-}
 .empty-hint.small { padding: 8px 0; font-size: 0.85rem; }
 
 .history-row {
@@ -1271,8 +1254,7 @@ tr.row-flash td {
 	thead { display: none; }
 
 	#table-main tbody tr,
-	#table-waiting tbody tr,
-	#table-lastbag tbody tr {
+	#table-waiting tbody tr {
 		border: 1px solid var(--border);
 		border-radius: var(--radius-m);
 		padding: 10px 12px;

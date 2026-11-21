@@ -5,7 +5,6 @@ const GREEN_LEAD_FRACTION = 1 / 6;
 const ORANGE_LEAD_FRACTION = 1 / 3;
 const MIN_GREEN_LEAD_DAYS = 2;
 const MIN_ORANGE_EXTRA_DAYS = 3;
-const RENEW_ADD_BAGS = 6;
 const STUCK_AWAITING_DAYS = 3;
 
 const CORS_HEADERS = {
@@ -133,32 +132,26 @@ async function buildCustomerViews(db) {
 		const history = byCustomer.get(c.id) || [];
 		const { avgIntervalDays, nextEstimate, lastWithdrawal } = computeEstimate(history);
 		const waiting = !!c.waiting_until;
-		const renewalWaiting = !!c.renewal_waiting_until;
 		const awaitingReplyDays = c.awaiting_reply_at ? daysBetween(c.awaiting_reply_at.slice(0, 10), today) : null;
 		return {
 			id: c.id,
 			name: c.name,
 			phone: c.phone,
-			bagsRemaining: c.bags_remaining,
 			notes: c.notes || "",
 			waitingUntil: c.waiting_until,
 			waitNote: c.wait_note || "",
-			renewalWaitingUntil: c.renewal_waiting_until,
-			renewalWaitNote: c.renewal_wait_note || "",
 			historyCount: history.length,
 			lastWithdrawal,
 			avgIntervalDays: avgIntervalDays === null ? null : Math.round(avgIntervalDays * 10) / 10,
 			nextEstimate,
 			color: waiting ? "waiting" : colorFor(nextEstimate, today, avgIntervalDays),
-			isLastBag: c.bags_remaining <= 1,
 			isWaiting: waiting,
-			isRenewalWaiting: renewalWaiting,
 			awaitingReply: !!c.awaiting_reply,
 			awaitingReplyDays,
 			awaitingReplyStuck: awaitingReplyDays !== null && awaitingReplyDays >= STUCK_AWAITING_DAYS,
 			whatsappContactedAt: c.whatsapp_contacted_at,
 			lastWhatsappAt: c.last_whatsapp_at,
-			withdrawals: history.map((h) => ({ id: h.id, takenAt: h.taken_at, bags: h.bags })),
+			withdrawals: history.map((h) => ({ id: h.id, takenAt: h.taken_at })),
 		};
 	});
 }
@@ -182,16 +175,7 @@ function splitGroups(views, today) {
 		.sort((a, b) => (a.waitingUntil < b.waitingUntil ? -1 : a.waitingUntil > b.waitingUntil ? 1 : 0))
 		.map((v) => ({ ...v, readyToContact: v.waitingUntil <= today }));
 
-	const lastBag = views
-		.filter((v) => v.isLastBag && !v.isWaiting && !v.isRenewalWaiting)
-		.sort((a, b) => a.bagsRemaining - b.bagsRemaining || a.name.localeCompare(b.name, "he"));
-
-	const lastBagWaitingList = views
-		.filter((v) => v.isLastBag && !v.isWaiting && v.isRenewalWaiting)
-		.sort((a, b) => (a.renewalWaitingUntil < b.renewalWaitingUntil ? -1 : a.renewalWaitingUntil > b.renewalWaitingUntil ? 1 : 0))
-		.map((v) => ({ ...v, renewalReadyToContact: v.renewalWaitingUntil <= today }));
-
-	return { main, waitingList, lastBag, lastBagWaitingList };
+	return { main, waitingList };
 }
 
 async function handleRequest(request, env) {
@@ -270,16 +254,16 @@ async function handleRequest(request, env) {
 		return json({ ok: true });
 	}
 
-	// GET /api/stats -> dashboard numbers + a daily bags chart
+	// GET /api/stats -> dashboard numbers + a daily pickups chart
 	if (request.method === "GET" && pathname === "/api/stats") {
 		const today = todayISO();
 		const monthStart = today.slice(0, 7) + "-01";
 		const fourteenDaysAgo = addDaysISO(today, -13);
 
 		const totalActive = await db.prepare("SELECT COUNT(*) AS n FROM customers WHERE removed_at IS NULL").first();
-		const bagsThisMonth = await db
+		const pickupsThisMonth = await db
 			.prepare(
-				"SELECT COALESCE(SUM(w.bags), 0) AS n FROM withdrawals w JOIN customers c ON c.id = w.customer_id WHERE w.taken_at >= ? AND c.removed_at IS NULL"
+				"SELECT COUNT(*) AS n FROM withdrawals w JOIN customers c ON c.id = w.customer_id WHERE w.taken_at >= ? AND c.removed_at IS NULL"
 			)
 			.bind(monthStart)
 			.first();
@@ -287,21 +271,17 @@ async function handleRequest(request, env) {
 			.prepare("SELECT COUNT(*) AS n FROM customers WHERE created_at >= ?")
 			.bind(monthStart)
 			.first();
-		const renewalsThisMonth = await db
-			.prepare("SELECT COUNT(*) AS n FROM activity_log WHERE action = 'renew' AND undone = 0 AND created_at >= ?")
-			.bind(monthStart)
-			.first();
 		const { results: dailyRows } = await db
 			.prepare(
-				"SELECT w.taken_at AS day, COALESCE(SUM(w.bags), 0) AS bags FROM withdrawals w JOIN customers c ON c.id = w.customer_id WHERE w.taken_at >= ? AND c.removed_at IS NULL GROUP BY w.taken_at"
+				"SELECT w.taken_at AS day, COUNT(*) AS n FROM withdrawals w JOIN customers c ON c.id = w.customer_id WHERE w.taken_at >= ? AND c.removed_at IS NULL GROUP BY w.taken_at"
 			)
 			.bind(fourteenDaysAgo)
 			.all();
-		const dailyMap = new Map(dailyRows.map((r) => [r.day, r.bags]));
-		const dailyBags = [];
+		const dailyMap = new Map(dailyRows.map((r) => [r.day, r.n]));
+		const dailyPickups = [];
 		for (let i = 13; i >= 0; i--) {
 			const day = addDaysISO(today, -i);
-			dailyBags.push({ date: day, bags: dailyMap.get(day) || 0 });
+			dailyPickups.push({ date: day, count: dailyMap.get(day) || 0 });
 		}
 
 		const views = await buildCustomerViews(db);
@@ -309,11 +289,10 @@ async function handleRequest(request, env) {
 
 		return json({
 			totalActive: totalActive.n,
-			bagsThisMonth: bagsThisMonth.n,
+			pickupsThisMonth: pickupsThisMonth.n,
 			newCustomersThisMonth: newCustomersThisMonth.n,
-			renewalsThisMonth: renewalsThisMonth.n,
 			stuckAwaiting,
-			dailyBags,
+			dailyPickups,
 		});
 	}
 
@@ -333,7 +312,6 @@ async function handleRequest(request, env) {
 		const phone = body.phone.trim();
 		const name = body.name.trim();
 		const notes = typeof body.notes === "string" ? body.notes : "";
-		const bagsRemaining = Number.isFinite(body.bagsRemaining) ? Math.max(0, Math.floor(body.bagsRemaining)) : 6;
 
 		const existing = await db.prepare("SELECT * FROM customers WHERE phone = ?").bind(phone).first();
 
@@ -355,9 +333,9 @@ async function handleRequest(request, env) {
 
 			await db
 				.prepare(
-					"UPDATE customers SET name = ?, bags_remaining = ?, notes = ?, removed_at = NULL, removal_reason = NULL, waiting_until = NULL, updated_at = datetime('now') WHERE id = ?"
+					"UPDATE customers SET name = ?, notes = ?, removed_at = NULL, removal_reason = NULL, waiting_until = NULL, updated_at = datetime('now') WHERE id = ?"
 				)
-				.bind(name, bagsRemaining, notes, existing.id)
+				.bind(name, notes, existing.id)
 				.run();
 			const insertedIds = [];
 			for (const takenAt of validDates) {
@@ -369,8 +347,8 @@ async function handleRequest(request, env) {
 		}
 
 		const result = await db
-			.prepare("INSERT INTO customers (name, phone, bags_remaining, notes) VALUES (?, ?, ?, ?)")
-			.bind(name, phone, bagsRemaining, notes)
+			.prepare("INSERT INTO customers (name, phone, notes) VALUES (?, ?, ?)")
+			.bind(name, phone, notes)
 			.run();
 		const customerId = result.meta.last_row_id;
 
@@ -388,7 +366,7 @@ async function handleRequest(request, env) {
 		return json({ id: customerId, activityLogId }, 201);
 	}
 
-	const idMatch = pathname.match(/^\/api\/customers\/(\d+)(?:\/(withdraw|wait|renew|unwait|renewal-wait|renewal-unwait|restore))?$/);
+	const idMatch = pathname.match(/^\/api\/customers\/(\d+)(?:\/(withdraw|wait|unwait|restore))?$/);
 	if (idMatch) {
 		const id = Number(idMatch[1]);
 		const action = idMatch[2];
@@ -412,10 +390,6 @@ async function handleRequest(request, env) {
 				if (clash) return error("מספר הטלפון הזה כבר שייך ללקוח אחר", 409);
 				updates.push("phone = ?");
 				values.push(phone);
-			}
-			if (Number.isFinite(body.bagsRemaining)) {
-				updates.push("bags_remaining = ?");
-				values.push(Math.max(0, Math.floor(body.bagsRemaining)));
 			}
 			if (typeof body.notes === "string") {
 				updates.push("notes = ?");
@@ -468,18 +442,16 @@ async function handleRequest(request, env) {
 		if (request.method === "POST" && action === "withdraw") {
 			const body = await request.json().catch(() => ({}));
 			const takenAt = isValidDateStr(body?.takenAt) ? body.takenAt : todayISO();
-			const bags = Number.isFinite(body?.bags) && body.bags > 0 ? Math.floor(body.bags) : 1;
 
-			const wResult = await db.prepare("INSERT INTO withdrawals (customer_id, taken_at, bags) VALUES (?, ?, ?)").bind(id, takenAt, bags).run();
-			const activityLogId = await logActivity(db, customer, "withdraw", `נרשמה משיכה של ${bags} ${bags === 1 ? "שק" : "שקים"}`, {
+			const wResult = await db.prepare("INSERT INTO withdrawals (customer_id, taken_at, bags) VALUES (?, ?, 1)").bind(id, takenAt).run();
+			const activityLogId = await logActivity(db, customer, "withdraw", "נרשמה משיכה", {
 				createdWithdrawalIds: [wResult.meta.last_row_id],
 			});
-			const newRemaining = Math.max(0, customer.bags_remaining - bags);
 			await db
-				.prepare("UPDATE customers SET bags_remaining = ?, waiting_until = NULL, awaiting_reply = 0, awaiting_reply_at = NULL, updated_at = datetime('now') WHERE id = ?")
-				.bind(newRemaining, id)
+				.prepare("UPDATE customers SET waiting_until = NULL, awaiting_reply = 0, awaiting_reply_at = NULL, updated_at = datetime('now') WHERE id = ?")
+				.bind(id)
 				.run();
-			return json({ ok: true, bagsRemaining: newRemaining, activityLogId });
+			return json({ ok: true, activityLogId });
 		}
 
 		if (request.method === "POST" && action === "wait") {
@@ -507,50 +479,6 @@ async function handleRequest(request, env) {
 			return json({ ok: true, activityLogId });
 		}
 
-		if (request.method === "POST" && action === "renew") {
-			const body = await request.json().catch(() => ({}));
-			const bagsToAdd = Number.isFinite(body?.bagsToAdd) && body.bagsToAdd >= 0 ? Math.floor(body.bagsToAdd) : RENEW_ADD_BAGS;
-			const newRemaining = customer.bags_remaining + bagsToAdd;
-			const activityLogId = await logActivity(db, customer, "renew", `המנוי חודש (+${bagsToAdd} שקים)`);
-			await db
-				.prepare(
-					"UPDATE customers SET bags_remaining = ?, waiting_until = NULL, renewal_waiting_until = NULL, renewal_wait_note = NULL, awaiting_reply = 0, awaiting_reply_at = NULL, updated_at = datetime('now') WHERE id = ?"
-				)
-				.bind(newRemaining, id)
-				.run();
-			return json({ ok: true, bagsRemaining: newRemaining, activityLogId });
-		}
-
-		if (request.method === "POST" && action === "renewal-wait") {
-			const body = await request.json().catch(() => ({}));
-			let followUpDate = null;
-			if (isValidDateStr(body?.followUpDate)) {
-				followUpDate = body.followUpDate;
-			} else if (Number.isFinite(body?.days) && body.days >= 0) {
-				followUpDate = addDaysISO(todayISO(), body.days);
-			} else {
-				followUpDate = addDaysISO(todayISO(), 7);
-			}
-			const note = typeof body?.note === "string" ? body.note.trim() : "";
-			const activityLogId = await logActivity(db, customer, "renewal-wait", `הועבר/ה לממתינים לחידוש עד ${followUpDate}`);
-			await db
-				.prepare(
-					"UPDATE customers SET renewal_waiting_until = ?, renewal_wait_note = ?, awaiting_reply = 0, awaiting_reply_at = NULL, updated_at = datetime('now') WHERE id = ?"
-				)
-				.bind(followUpDate, note, id)
-				.run();
-			return json({ ok: true, renewalWaitingUntil: followUpDate, activityLogId });
-		}
-
-		if (request.method === "POST" && action === "renewal-unwait") {
-			const activityLogId = await logActivity(db, customer, "renewal-unwait", "הוחזר/ה לרשימת החידוש הרגילה");
-			await db
-				.prepare("UPDATE customers SET renewal_waiting_until = NULL, renewal_wait_note = NULL, updated_at = datetime('now') WHERE id = ?")
-				.bind(id)
-				.run();
-			return json({ ok: true, activityLogId });
-		}
-
 		return error("פעולה לא נתמכת", 405);
 	}
 
@@ -573,11 +501,7 @@ async function handleRequest(request, env) {
 
 		if (request.method === "DELETE") {
 			await db.prepare("DELETE FROM withdrawals WHERE id = ?").bind(withdrawalId).run();
-			const customer = await db.prepare("SELECT * FROM customers WHERE id = ?").bind(customerId).first();
-			if (customer) {
-				const restored = customer.bags_remaining + withdrawal.bags;
-				await db.prepare("UPDATE customers SET bags_remaining = ?, updated_at = datetime('now') WHERE id = ?").bind(restored, customerId).run();
-			}
+			await db.prepare("UPDATE customers SET updated_at = datetime('now') WHERE id = ?").bind(customerId).run();
 			return json({ ok: true });
 		}
 

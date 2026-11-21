@@ -7,16 +7,12 @@ function todayISO() {
 const el = {
 	mainBody: document.querySelector("#table-main tbody"),
 	waitingBody: document.querySelector("#table-waiting tbody"),
-	lastBagBody: document.querySelector("#table-lastbag tbody"),
-	lastBagWaitingBody: document.querySelector("#table-lastbag-waiting tbody"),
 	toast: document.getElementById("toast"),
 	modalBackdrop: document.getElementById("modal-backdrop"),
 	modal: document.getElementById("modal"),
 	search: document.getElementById("search-box"),
 	sort: document.getElementById("sort-select"),
 	sortWaiting: document.getElementById("sort-waiting"),
-	sortLastBag: document.getElementById("sort-lastbag"),
-	sortLastBagWaiting: document.getElementById("sort-lastbagwaiting"),
 	removedResults: document.getElementById("removed-results"),
 };
 
@@ -160,10 +156,10 @@ async function copyToClipboard(text) {
 // With a whatsappId given, the phone number itself opens the WhatsApp compose
 // modal (same as clicking the customer's name) instead of dialing - the
 // dedicated WhatsApp button was removed in favor of name/phone as the trigger.
-function phoneCell(phone, whatsappId, whatsappTemplate) {
+function phoneCell(phone, whatsappId) {
 	const numberHtml =
 		whatsappId != null
-			? `<button type="button" class="phone-link" data-action="whatsapp" data-template="${whatsappTemplate}" data-id="${whatsappId}">${escapeHtml(phone)}</button>`
+			? `<button type="button" class="phone-link" data-action="whatsapp" data-id="${whatsappId}">${escapeHtml(phone)}</button>`
 			: `<a class="phone-link" href="tel:${escapeHtml(phone)}">${escapeHtml(phone)}</a>`;
 	return `<span class="phone-cell">
 		${numberHtml}
@@ -196,25 +192,11 @@ function statusChip(color, label) {
 	return `<span class="status-chip"><i class="dot dot-${color}"></i>${label || STATUS_LABELS[color] || ""}</span>`;
 }
 
-function bagGauge(id, bagsRemaining) {
-	const ratio = Math.max(0, Math.min(1, bagsRemaining / 6));
-	const w = 13, h = 16, fillH = Math.round(h * ratio), y = h - fillH;
-	const clipId = `bag-clip-${id}`;
-	return `<span class="bag-gauge">
-		<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
-			<defs><clipPath id="${clipId}"><rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="3" /></clipPath></defs>
-			<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="3" fill="var(--surface-2)" stroke="var(--border-strong)" />
-			<g clip-path="url(#${clipId})"><rect x="0" y="${y}" width="${w}" height="${fillH}" fill="var(--ink-secondary)" /></g>
-		</svg>
-		${bagsRemaining}
-	</span>`;
-}
-
-let allGroups = { main: [], waitingList: [], lastBag: [], lastBagWaitingList: [], removed: [] };
+let allGroups = { main: [], waitingList: [], removed: [] };
 let hasLoadedOnce = false;
 // null until the first real fetch, so an empty table on page load never
 // reads as "just emptied out" and fires a celebration that makes no sense.
-let prevCounts = { main: null, waiting: null, lastBag: null, lastBagWaiting: null };
+let prevCounts = { main: null, waiting: null };
 
 async function refresh(highlightId) {
 	if (!hasLoadedOnce) showInitialLoading();
@@ -233,7 +215,7 @@ async function refresh(highlightId) {
 }
 
 function showInitialLoading() {
-	el.mainBody.innerHTML = `<tr><td colspan="6"><div class="loading-paws"><span>🐾</span><span>🐾</span><span>🐾</span></div></td></tr>`;
+	el.mainBody.innerHTML = `<tr><td colspan="5"><div class="loading-paws"><span>🐾</span><span>🐾</span><span>🐾</span></div></td></tr>`;
 }
 
 function flashRow(id) {
@@ -249,14 +231,10 @@ function checkCelebrations() {
 	const counts = {
 		main: allGroups.main.length,
 		waiting: allGroups.waitingList.length,
-		lastBag: allGroups.lastBag.length,
-		lastBagWaiting: allGroups.lastBagWaitingList.length,
 	};
 	const tableSelectors = {
 		main: "#table-main",
 		waiting: "#table-waiting",
-		lastBag: "#table-lastbag",
-		lastBagWaiting: "#table-lastbag-waiting",
 	};
 	for (const key of Object.keys(counts)) {
 		if (prevCounts[key] !== null && prevCounts[key] > 0 && counts[key] === 0) {
@@ -282,9 +260,9 @@ function celebrate(container) {
 }
 
 // "Today's actionable list" = anyone it currently makes sense to reach out to:
-// ready-now in the main table, waiting customers whose follow-up date arrived,
-// every last-bag customer, and renewal-waiters whose date arrived. Progress is
-// how many of those already have a WhatsApp send logged today.
+// ready-now in the main table, and waiting customers whose follow-up date
+// arrived. Progress is how many of those already have a WhatsApp send logged
+// today.
 function renderDailyProgress() {
 	const wrap = document.getElementById("daily-progress");
 	if (!wrap) return;
@@ -292,8 +270,6 @@ function renderDailyProgress() {
 	const actionable = [
 		...allGroups.main.filter((c) => c.color === "green"),
 		...allGroups.waitingList.filter((c) => c.readyToContact),
-		...allGroups.lastBag,
-		...allGroups.lastBagWaitingList.filter((c) => c.renewalReadyToContact),
 	];
 	const seen = new Set();
 	const unique = actionable.filter((c) => (seen.has(c.id) ? false : seen.add(c.id)));
@@ -318,17 +294,10 @@ function updateNav() {
 	const readyNow = allGroups.main.filter((c) => c.color === "green").length;
 	const soon = allGroups.main.filter((c) => c.color === "orange").length;
 	const waitingReady = allGroups.waitingList.filter((c) => c.readyToContact).length;
-	const lastBagCount = allGroups.lastBag.length;
-	const renewalWaitingReady = allGroups.lastBagWaitingList.filter((c) => c.renewalReadyToContact).length;
 
 	const waitingBadge = document.getElementById("badge-waiting");
 	waitingBadge.textContent = String(waitingReady);
 	waitingBadge.hidden = waitingReady === 0;
-
-	const lastBagTotal = lastBagCount + renewalWaitingReady;
-	const lastBagBadge = document.getElementById("badge-lastbag");
-	lastBagBadge.textContent = String(lastBagTotal);
-	lastBagBadge.hidden = lastBagTotal === 0;
 
 	document.getElementById("tooltip-main").textContent =
 		readyNow || soon
@@ -340,16 +309,11 @@ function updateNav() {
 			? `יש ${waitingReady} אנשים שאפשר לחזור אליהם עכשיו, אחרי שהתאריך שסימנתם עבורם הגיע.`
 			: "אין כרגע אנשים שצריך לחזור אליהם - כולם עדיין בתקופת ההמתנה שסומנה.";
 
-	document.getElementById("tooltip-lastbag").textContent =
-		lastBagCount > 0 || renewalWaitingReady > 0
-			? `יש ${lastBagCount} לקוחות שאפשר להציע להם לחדש עכשיו${renewalWaitingReady > 0 ? `, ועוד ${renewalWaitingReady} שאפשר לחזור אליהם לגבי חידוש` : ""}.`
-			: "אין כרגע לקוחות שצריכים חידוש מנוי.";
-
-	document.getElementById("tooltip-stats").textContent = "סיכום פעילות, גרף שקים שנמסרו, ויומן פעולות עם אפשרות ביטול.";
+	document.getElementById("tooltip-stats").textContent = "סיכום פעילות, גרף משיכות ויומן פעולות עם אפשרות ביטול.";
 }
 
 function countStuckAwaiting() {
-	const all = [...allGroups.main, ...allGroups.waitingList, ...allGroups.lastBag, ...allGroups.lastBagWaitingList];
+	const all = [...allGroups.main, ...allGroups.waitingList];
 	const seen = new Set();
 	let count = 0;
 	for (const c of all) {
@@ -361,7 +325,7 @@ function countStuckAwaiting() {
 	return count;
 }
 
-const PAGES = ["main", "waiting", "lastbag", "stats"];
+const PAGES = ["main", "waiting", "stats"];
 let currentPage = "main";
 
 function viewFromHash() {
@@ -389,25 +353,22 @@ function renderStatStrip() {
 	const readyNow = allGroups.main.filter((c) => c.color === "green").length;
 	const soon = allGroups.main.filter((c) => c.color === "orange").length;
 	const waiting = allGroups.waitingList.length;
-	const renew = allGroups.lastBag.length;
 	const stuck = countStuckAwaiting();
 	document.getElementById("stat-strip").innerHTML = `
 		<div class="stat-tile stat-green"><span class="stat-value">${readyNow}</span><span class="stat-label">אפשר לשלוח עכשיו</span></div>
 		<div class="stat-tile stat-orange"><span class="stat-value">${soon}</span><span class="stat-label">בקרוב</span></div>
 		<div class="stat-tile stat-waiting"><span class="stat-value">${waiting}</span><span class="stat-label">ממתינים</span></div>
-		<div class="stat-tile stat-renew"><span class="stat-value">${renew}</span><span class="stat-label">לחדש מנוי</span></div>
 		<div class="stat-tile stat-stuck"><span class="stat-value">${stuck}</span><span class="stat-label">ממתינים לתשובה זמן רב</span></div>`;
 }
 
 let statusFilter = null;
 
-// Shared by all four tables: "name"/"bags" are self-explanatory; "date" sorts
-// by whichever date field that table cares about (nextEstimate / waitingUntil /
-// renewalWaitingUntil); anything else (e.g. "urgency") keeps the server's order.
+// Shared by both tables: "name" is self-explanatory; "date" sorts by whichever
+// date field that table cares about (nextEstimate / waitingUntil); anything
+// else (e.g. "urgency") keeps the server's order.
 function sortRows(rows, mode, dateField) {
 	const copy = [...rows];
 	if (mode === "name") return copy.sort((a, b) => a.name.localeCompare(b.name, "he"));
-	if (mode === "bags") return copy.sort((a, b) => a.bagsRemaining - b.bagsRemaining);
 	if (mode === "date" && dateField) {
 		return copy.sort((a, b) => {
 			const av = a[dateField], bv = b[dateField];
@@ -421,7 +382,7 @@ function sortRows(rows, mode, dateField) {
 }
 
 const PAGE_SIZE = 25;
-const pageState = { main: 1, waiting: 1, lastBag: 1, lastBagWaiting: 1 };
+const pageState = { main: 1, waiting: 1 };
 
 function paginate(key, rows, renderFn, paginationId) {
 	const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
@@ -443,12 +404,6 @@ function applyFilter() {
 
 	const waiting = sortRows(allGroups.waitingList.filter(match), el.sortWaiting.value, "waitingUntil");
 	paginate("waiting", waiting, renderWaiting, "waiting-pagination");
-
-	const lastBag = sortRows(allGroups.lastBag.filter(match), el.sortLastBag.value, null);
-	paginate("lastBag", lastBag, renderLastBag, "lastbag-pagination");
-
-	const lastBagWaiting = sortRows(allGroups.lastBagWaitingList.filter(match), el.sortLastBagWaiting.value, "renewalWaitingUntil");
-	paginate("lastBagWaiting", lastBagWaiting, renderLastBagWaiting, "lastbagwaiting-pagination");
 
 	renderRemovedResults(q ? allGroups.removed.filter(match) : []);
 
@@ -481,7 +436,7 @@ function renderPagination(containerId, page, totalPages, total, setPage) {
 }
 
 el.search.addEventListener("input", () => {
-	pageState.main = pageState.waiting = pageState.lastBag = pageState.lastBagWaiting = 1;
+	pageState.main = pageState.waiting = 1;
 	applyFilter();
 });
 el.sort.addEventListener("change", () => {
@@ -490,14 +445,6 @@ el.sort.addEventListener("change", () => {
 });
 el.sortWaiting.addEventListener("change", () => {
 	pageState.waiting = 1;
-	applyFilter();
-});
-el.sortLastBag.addEventListener("change", () => {
-	pageState.lastBag = 1;
-	applyFilter();
-});
-el.sortLastBagWaiting.addEventListener("change", () => {
-	pageState.lastBagWaiting = 1;
 	applyFilter();
 });
 
@@ -533,8 +480,8 @@ function awaitingButton(c) {
 	}</button>`;
 }
 
-function nameLink(c, template) {
-	return `<button type="button" class="name-link" data-action="whatsapp" data-template="${template}" data-id="${c.id}">${escapeHtml(c.name)}</button>`;
+function nameLink(c) {
+	return `<button type="button" class="name-link" data-action="whatsapp" data-id="${c.id}">${escapeHtml(c.name)}</button>`;
 }
 
 // A row's secondary actions (everything beyond WhatsApp + the one primary action)
@@ -566,11 +513,10 @@ function renderMain(rows) {
 			(c) => `
 		<tr class="${colorLabel(c.color)}" data-customer-id="${c.id}">
 			<td class="name-cell">
-				<div class="name-line">${statusChip(c.color)}${awaitingBadge(c)}${nameLink(c, "reminder")}</div>
+				<div class="name-line">${statusChip(c.color)}${awaitingBadge(c)}${nameLink(c)}</div>
 				${notesLine(c)}
 			</td>
-			<td data-label="טלפון">${phoneCell(c.phone, c.id, "reminder")}</td>
-			<td data-label="שקים שנשארו">${bagGauge(c.id, c.bagsRemaining)}</td>
+			<td data-label="טלפון">${phoneCell(c.phone, c.id)}</td>
 			<td data-label="משיכה אחרונה" class="date-cell">${fmtDate(c.lastWithdrawal)}</td>
 			<td data-label="תאריך משוער הבא" class="date-cell${c.avgIntervalDays != null ? " has-interval" : ""}" title="${escapeHtml(intervalTitle(c))}">${fmtDate(c.nextEstimate)}</td>
 			<td class="actions-cell">
@@ -595,11 +541,11 @@ function renderWaiting(rows) {
 			(c) => `
 		<tr class="${c.readyToContact ? "row-green" : ""}" data-customer-id="${c.id}">
 			<td class="name-cell">
-				<div class="name-line">${statusChip(c.readyToContact ? "green" : "unknown", c.readyToContact ? "מוכן לחזרה" : "בהמתנה")}${awaitingBadge(c)}${nameLink(c, "waiting")}</div>
+				<div class="name-line">${statusChip(c.readyToContact ? "green" : "unknown", c.readyToContact ? "מוכן לחזרה" : "בהמתנה")}${awaitingBadge(c)}${nameLink(c)}</div>
 				${notesLine(c)}
 				${waitNoteLine(c.waitNote)}
 			</td>
-			<td data-label="טלפון">${phoneCell(c.phone, c.id, "waiting")}</td>
+			<td data-label="טלפון">${phoneCell(c.phone, c.id)}</td>
 			<td data-label="לחזור אליו בתאריך" class="date-cell">${fmtDate(c.waitingUntil)}</td>
 			<td class="actions-cell">
 				${awaitingButton(c)}
@@ -608,51 +554,6 @@ function renderWaiting(rows) {
 					menuItem("extend-wait", c.id, "הארכת המתנה"),
 					menuItem("unwait", c.id, "חזרה למעקב רגיל"),
 				])}
-			</td>
-		</tr>`
-		)
-		.join("");
-}
-
-function renderLastBag(rows) {
-	document.querySelector("#table-lastbag").parentElement.nextElementSibling.classList.toggle("hidden", rows.length > 0);
-	el.lastBagBody.innerHTML = rows
-		.map(
-			(c) => `
-		<tr class="${c.bagsRemaining === 0 ? "row-red" : "row-orange"}" data-customer-id="${c.id}">
-			<td class="name-cell">
-				<div class="name-line">${statusChip(c.bagsRemaining === 0 ? "red" : "orange", c.bagsRemaining === 0 ? "אין שקים" : "שק אחרון")}${awaitingBadge(c)}${nameLink(c, "renew")}</div>
-				${notesLine(c)}
-			</td>
-			<td data-label="טלפון">${phoneCell(c.phone, c.id, "renew")}</td>
-			<td data-label="שקים שנשארו">${bagGauge(c.id, c.bagsRemaining)}</td>
-			<td class="actions-cell">
-				${awaitingButton(c)}
-				<button class="btn btn-primary" data-action="renew" data-id="${c.id}">🦴 חודש</button>
-				${overflowMenu([menuItem("renewal-wait", c.id, "לחזור אליו בעוד כמה ימים")])}
-			</td>
-		</tr>`
-		)
-		.join("");
-}
-
-function renderLastBagWaiting(rows) {
-	document.querySelector("#table-lastbag-waiting").parentElement.nextElementSibling.classList.toggle("hidden", rows.length > 0);
-	el.lastBagWaitingBody.innerHTML = rows
-		.map(
-			(c) => `
-		<tr class="${c.renewalReadyToContact ? "row-green" : ""}" data-customer-id="${c.id}">
-			<td class="name-cell">
-				<div class="name-line">${statusChip(c.renewalReadyToContact ? "green" : "unknown", c.renewalReadyToContact ? "מוכן לחזרה" : "בהמתנה")}${awaitingBadge(c)}${nameLink(c, "renew")}</div>
-				${notesLine(c)}
-				${waitNoteLine(c.renewalWaitNote)}
-			</td>
-			<td data-label="טלפון">${phoneCell(c.phone, c.id, "renew")}</td>
-			<td data-label="לחזור אליו בתאריך" class="date-cell">${fmtDate(c.renewalWaitingUntil)}</td>
-			<td class="actions-cell">
-				${awaitingButton(c)}
-				<button class="btn btn-primary" data-action="renew" data-id="${c.id}">🦴 חודש</button>
-				${overflowMenu([menuItem("renewal-unwait", c.id, "חזרה לרשימת החידוש")])}
 			</td>
 		</tr>`
 		)
@@ -686,8 +587,6 @@ function findCustomer(id) {
 	return (
 		allGroups.main.find((r) => r.id === id) ||
 		allGroups.waitingList.find((r) => r.id === id) ||
-		allGroups.lastBag.find((r) => r.id === id) ||
-		allGroups.lastBagWaitingList.find((r) => r.id === id) ||
 		allGroups.removed.find((r) => r.id === id)
 	);
 }
@@ -704,10 +603,6 @@ document.getElementById("btn-add-customer").addEventListener("click", () => {
 			<label>מספר טלפון</label>
 			<input type="tel" id="f-phone" placeholder="05X-XXXXXXX" />
 			<div class="field-error" id="f-phone-err"></div>
-		</div>
-		<div class="field">
-			<label>מספר שקים שנשארו במנוי</label>
-			<input type="number" id="f-bags" value="6" min="0" />
 		</div>
 		<div class="field">
 			<label>תאריכי משיכות קודמות (חובה - לפחות תאריך אחד, עוזר לחשב תדירות)</label>
@@ -738,7 +633,6 @@ document.getElementById("btn-add-customer").addEventListener("click", () => {
 			modal.querySelector("#f-submit").addEventListener("click", async () => {
 				const name = modal.querySelector("#f-name").value.trim();
 				const phone = modal.querySelector("#f-phone").value.trim();
-				const bagsRemaining = Number(modal.querySelector("#f-bags").value);
 				const notes = modal.querySelector("#f-notes").value.trim();
 				const history = Array.from(modal.querySelectorAll(".f-history-date")).map((i) => i.value).filter(Boolean);
 				const errBox = modal.querySelector("#f-phone-err");
@@ -751,7 +645,7 @@ document.getElementById("btn-add-customer").addEventListener("click", () => {
 					errBox.textContent = "יש להזין לפחות תאריך משיכה קודם אחד";
 					return;
 				}
-				await submitNewCustomer({ name, phone, bagsRemaining, notes, history }, errBox);
+				await submitNewCustomer({ name, phone, notes, history }, errBox);
 			});
 		}
 	);
@@ -781,11 +675,7 @@ function openWithdrawModal(id) {
 	const today = todayISO();
 	openModal(
 		`
-		<h3>סימון משיכת שק</h3>
-		<div class="field">
-			<label>כמה שקים נמשכו?</label>
-			<input type="number" id="f-count" value="1" min="1" />
-		</div>
+		<h3>סימון משיכה</h3>
 		<div class="field">
 			<label>תאריך המשיכה</label>
 			<input type="date" id="f-date" value="${today}" />
@@ -797,10 +687,9 @@ function openWithdrawModal(id) {
 		(modal) => {
 			modal.querySelector("#f-cancel").addEventListener("click", closeModal);
 			modal.querySelector("#f-submit").addEventListener("click", async () => {
-				const bags = Number(modal.querySelector("#f-count").value) || 1;
 				const takenAt = modal.querySelector("#f-date").value || today;
 				try {
-					const res = await api(`/api/customers/${id}/withdraw`, { method: "POST", body: { bags, takenAt } });
+					const res = await api(`/api/customers/${id}/withdraw`, { method: "POST", body: { takenAt } });
 					closeModal();
 					showToast("המשיכה נרשמה", false, res.activityLogId);
 					refresh(id);
@@ -812,15 +701,11 @@ function openWithdrawModal(id) {
 	);
 }
 
-function openWaitModal(id, { isExtend = false, mode = "main" } = {}) {
-	const endpoint = mode === "renewal" ? "renewal-wait" : "wait";
-	const titles = {
-		main: isExtend ? "הארכת זמן המתנה" : "הלקוח עדיין לא צריך שק",
-		renewal: "לחזור אל הלקוח בעניין החידוש",
-	};
+function openWaitModal(id, { isExtend = false } = {}) {
+	const title = isExtend ? "הארכת זמן המתנה" : "הלקוח עדיין לא צריך שק";
 	openModal(
 		`
-		<h3>${titles[mode]}</h3>
+		<h3>${title}</h3>
 		<div class="field">
 			<label>לחזור אליו בעוד כמה ימים (מהיום)?</label>
 			<input type="number" id="f-days" value="7" min="0" />
@@ -839,9 +724,9 @@ function openWaitModal(id, { isExtend = false, mode = "main" } = {}) {
 				const days = Number(modal.querySelector("#f-days").value) || 0;
 				const note = modal.querySelector("#f-note").value.trim();
 				try {
-					const res = await api(`/api/customers/${id}/${endpoint}`, { method: "POST", body: { days, note } });
+					const res = await api(`/api/customers/${id}/wait`, { method: "POST", body: { days, note } });
 					closeModal();
-					showToast(mode === "renewal" ? "הלקוח הועבר לממתינים לחידוש" : "הלקוח הועבר לרשימת ההמתנה", false, res.activityLogId);
+					showToast("הלקוח הועבר לרשימת ההמתנה", false, res.activityLogId);
 					refresh(id);
 				} catch (err) {
 					showToast(err.message, true);
@@ -867,10 +752,6 @@ function openEditModal(id) {
 			<div class="field-error" id="f-err"></div>
 		</div>
 		<div class="field">
-			<label>מספר שקים שנשארו</label>
-			<input type="number" id="f-bags" value="${c.bagsRemaining}" min="0" />
-		</div>
-		<div class="field">
 			<label>הערות</label>
 			<textarea id="f-notes" rows="2">${escapeHtml(c.notes || "")}</textarea>
 		</div>
@@ -883,10 +764,9 @@ function openEditModal(id) {
 			modal.querySelector("#f-submit").addEventListener("click", async () => {
 				const name = modal.querySelector("#f-name").value.trim();
 				const phone = modal.querySelector("#f-phone").value.trim();
-				const bagsRemaining = Number(modal.querySelector("#f-bags").value);
 				const notes = modal.querySelector("#f-notes").value.trim();
 				try {
-					const res = await api(`/api/customers/${id}`, { method: "PATCH", body: { name, phone, bagsRemaining, notes } });
+					const res = await api(`/api/customers/${id}`, { method: "PATCH", body: { name, phone, notes } });
 					closeModal();
 					showToast("הפרטים עודכנו", false, res.activityLogId);
 					refresh(id);
@@ -907,7 +787,6 @@ function renderHistoryRows(modal, customer) {
 				(w) => `
 		<div class="history-row" data-wid="${w.id}">
 			<input type="date" class="hist-date" value="${w.takenAt}" max="${todayISO()}" />
-			<span class="hist-bags">${w.bags} ${w.bags === 1 ? "שק" : "שקים"}</span>
 			<button type="button" class="btn" data-hist-save="${w.id}">שמירה</button>
 			<button type="button" class="btn btn-danger" data-hist-del="${w.id}">מחק</button>
 		</div>`
@@ -948,7 +827,7 @@ function openHistoryModal(id) {
 					}
 				}
 				if (delBtn) {
-					if (!confirm("למחוק את המשיכה הזו? מספר השקים שנשארו יתעדכן בהתאם.")) return;
+					if (!confirm("למחוק את המשיכה הזו?")) return;
 					const wid = delBtn.dataset.histDel;
 					try {
 						await api(`/api/customers/${id}/withdrawals/${wid}`, { method: "DELETE" });
@@ -994,16 +873,11 @@ function returningContactMessage(name) {
 	return fn(name);
 }
 
-const WHATSAPP_TEMPLATES = {
-	renew: (name) => `היי ${name}! שמנו לב שנשאר לכם שק אחרון במנוי - רוצים לחדש? 🐾`,
-};
-
-function openWhatsappModal(id, template) {
+function openWhatsappModal(id) {
 	const c = findCustomer(id);
 	if (!c) return;
 	const name = firstName(c.name);
-	const defaultMessage =
-		template === "renew" ? WHATSAPP_TEMPLATES.renew(name) : c.whatsappContactedAt ? returningContactMessage(name) : newContactMessage(name);
+	const defaultMessage = c.whatsappContactedAt ? returningContactMessage(name) : newContactMessage(name);
 	openModal(
 		`
 		<h3>הודעת וואטסאפ ל${escapeHtml(c.name)}</h3>
@@ -1034,7 +908,7 @@ function openWhatsappModal(id, template) {
 document.getElementById("app").addEventListener("click", async (e) => {
 	const btn = e.target.closest("button[data-action]");
 	if (!btn) return;
-	const { action, id, template } = btn.dataset;
+	const { action, id } = btn.dataset;
 	const customerId = Number(id);
 
 	if (action === "toggle-menu") {
@@ -1048,17 +922,6 @@ document.getElementById("app").addEventListener("click", async (e) => {
 	if (action === "withdraw") return openWithdrawModal(customerId);
 	if (action === "wait") return openWaitModal(customerId);
 	if (action === "extend-wait") return openWaitModal(customerId, { isExtend: true });
-	if (action === "renewal-wait") return openWaitModal(customerId, { mode: "renewal" });
-	if (action === "renewal-unwait") {
-		try {
-			const res = await api(`/api/customers/${customerId}/renewal-unwait`, { method: "POST" });
-			showToast("הלקוח חזר לרשימת החידוש הרגילה", false, res.activityLogId);
-			refresh(customerId);
-		} catch (err) {
-			showToast(err.message, true);
-		}
-		return;
-	}
 	if (action === "copy-phone") {
 		copyToClipboard(btn.dataset.phone)
 			.then(() => showToast("המספר הועתק"))
@@ -1082,7 +945,7 @@ document.getElementById("app").addEventListener("click", async (e) => {
 		return openEditModal(customerId);
 	}
 	if (action === "history") return openHistoryModal(customerId);
-	if (action === "whatsapp") return openWhatsappModal(customerId, template);
+	if (action === "whatsapp") return openWhatsappModal(customerId);
 
 	if (action === "unwait") {
 		try {
@@ -1094,8 +957,6 @@ document.getElementById("app").addEventListener("click", async (e) => {
 		}
 		return;
 	}
-
-	if (action === "renew") return openRenewModal(customerId);
 
 	if (action === "delete") return openDeleteModal(customerId);
 
@@ -1110,40 +971,6 @@ document.getElementById("app").addEventListener("click", async (e) => {
 		return;
 	}
 });
-
-const RENEW_DEFAULT_BAGS = 6;
-
-function openRenewModal(id) {
-	const c = findCustomer(id);
-	if (!c) return;
-	openModal(
-		`
-		<h3>חידוש מנוי ל${escapeHtml(c.name)}</h3>
-		<p class="modal-note">נשארו לו/ה כרגע ${c.bagsRemaining} שקים במנוי.</p>
-		<div class="field">
-			<label>כמה שקים נוספים להוסיף למנוי?</label>
-			<input type="number" id="f-bags-add" value="${RENEW_DEFAULT_BAGS}" min="0" />
-		</div>
-		<div class="modal-actions">
-			<button class="btn btn-primary" id="f-submit">אישור חידוש</button>
-			<button class="btn" id="f-cancel">ביטול</button>
-		</div>`,
-		(modal) => {
-			modal.querySelector("#f-cancel").addEventListener("click", closeModal);
-			modal.querySelector("#f-submit").addEventListener("click", async () => {
-				const bagsToAdd = Number(modal.querySelector("#f-bags-add").value);
-				try {
-					const res = await api(`/api/customers/${id}/renew`, { method: "POST", body: { bagsToAdd } });
-					closeModal();
-					showToast("המנוי חודש", false, res.activityLogId);
-					refresh(id);
-				} catch (err) {
-					showToast(err.message, true);
-				}
-			});
-		}
-	);
-}
 
 function openDeleteModal(id) {
 	const c = findCustomer(id);
@@ -1180,7 +1007,7 @@ async function loadStatsPage() {
 	try {
 		const [stats, activity] = await Promise.all([api("/api/stats"), api("/api/activity?limit=40")]);
 		renderStatsTiles(stats);
-		renderStatsChart(stats.dailyBags);
+		renderStatsChart(stats.dailyPickups);
 		renderActivityLog(activity);
 	} catch (err) {
 		showToast(err.message, true);
@@ -1190,24 +1017,23 @@ async function loadStatsPage() {
 function renderStatsTiles(stats) {
 	document.getElementById("stats-tiles").innerHTML = `
 		<div class="stat-tile"><span class="stat-value">${stats.totalActive}</span><span class="stat-label">לקוחות פעילים</span></div>
-		<div class="stat-tile stat-green"><span class="stat-value">${stats.bagsThisMonth}</span><span class="stat-label">שקים נמסרו החודש</span></div>
+		<div class="stat-tile stat-green"><span class="stat-value">${stats.pickupsThisMonth}</span><span class="stat-label">משיכות החודש</span></div>
 		<div class="stat-tile"><span class="stat-value">${stats.newCustomersThisMonth}</span><span class="stat-label">לקוחות חדשים החודש</span></div>
-		<div class="stat-tile stat-renew"><span class="stat-value">${stats.renewalsThisMonth}</span><span class="stat-label">חידושים החודש</span></div>
 		<div class="stat-tile stat-stuck"><span class="stat-value">${stats.stuckAwaiting}</span><span class="stat-label">ממתינים לתשובה זמן רב</span></div>`;
 }
 
-function renderStatsChart(dailyBags) {
-	const max = Math.max(1, ...dailyBags.map((d) => d.bags));
+function renderStatsChart(dailyPickups) {
+	const max = Math.max(1, ...dailyPickups.map((d) => d.count));
 	document.getElementById("stats-chart").innerHTML = `
 		<div class="bar-chart">
-			${dailyBags
+			${dailyPickups
 				.map((d, i) => {
 					const [, m, day] = d.date.split("-");
-					const h = Math.max(d.bags > 0 ? 6 : 2, Math.round((d.bags / max) * 100));
-					const isLast = i === dailyBags.length - 1;
+					const h = Math.max(d.count > 0 ? 6 : 2, Math.round((d.count / max) * 100));
+					const isLast = i === dailyPickups.length - 1;
 					return `
-				<div class="bar-chart-col" title="${fmtDate(d.date)}: ${d.bags} שקים">
-					${d.bags > 0 ? `<span class="bar-chart-value">${d.bags}</span>` : ""}
+				<div class="bar-chart-col" title="${fmtDate(d.date)}: ${d.count} משיכות">
+					${d.count > 0 ? `<span class="bar-chart-value">${d.count}</span>` : ""}
 					<div class="bar-chart-bar${isLast ? " today" : ""}" style="height:${h}%"></div>
 					<span class="bar-chart-label${isLast ? " today" : ""}">${day}/${m}</span>
 				</div>`;
@@ -1225,9 +1051,6 @@ const ACTIVITY_LABELS = {
 	withdraw: "משיכה",
 	wait: "המתנה",
 	unwait: "חזרה למעקב",
-	renew: "חידוש",
-	"renewal-wait": "המתנה לחידוש",
-	"renewal-unwait": "חזרה לרשימת חידוש",
 };
 
 // Reuses the same green/orange/red/gray dot language as the status chips
@@ -1236,12 +1059,9 @@ const ACTIVITY_DOT = {
 	create: "green",
 	reactivate: "green",
 	withdraw: "green",
-	renew: "green",
 	unwait: "green",
-	"renewal-unwait": "green",
 	restore: "green",
 	wait: "orange",
-	"renewal-wait": "orange",
 	edit: "unknown",
 	delete: "red",
 };

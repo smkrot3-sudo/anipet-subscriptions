@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" />
-<link rel="stylesheet" href="styles.css?v=26" />
+<link rel="stylesheet" href="styles.css?v=27" />
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -80,11 +80,6 @@
 		<span class="nav-badge" id="badge-waiting" hidden></span>
 		<div class="nav-tooltip" id="tooltip-waiting"></div>
 	</button>
-	<button type="button" class="nav-btn" data-view="lastbag">
-		<span>🦴 חידוש מנוי</span>
-		<span class="nav-badge" id="badge-lastbag" hidden></span>
-		<div class="nav-tooltip" id="tooltip-lastbag"></div>
-	</button>
 	<button type="button" class="nav-btn" data-view="stats">
 		<span>📊 סטטיסטיקות</span>
 		<div class="nav-tooltip" id="tooltip-stats"></div>
@@ -103,7 +98,6 @@
 			<select id="sort-select" class="sort-select" aria-label="מיון">
 				<option value="urgency">מיון: לפי דחיפות</option>
 				<option value="name">מיון: לפי שם (א-ב)</option>
-				<option value="bags">מיון: לפי שקים שנשארו</option>
 				<option value="date">מיון: לפי תאריך משוער</option>
 			</select>
 		</div>
@@ -125,7 +119,6 @@
 						<tr>
 							<th>לקוח</th>
 							<th>טלפון</th>
-							<th>שקים שנשארו</th>
 							<th>משיכה אחרונה</th>
 							<th>תאריך משוער הבא</th>
 							<th>פעולות</th>
@@ -172,64 +165,6 @@
 		</section>
 	</div>
 
-	<div class="page" data-page="lastbag">
-		<section class="table-section">
-			<h2>🦴 נשאר שק אחרון - להציע חידוש</h2>
-			<div class="toolbar toolbar--end">
-				<select id="sort-lastbag" class="sort-select" aria-label="מיון">
-					<option value="bags">מיון: לפי שקים שנשארו</option>
-					<option value="name">מיון: לפי שם (א-ב)</option>
-				</select>
-			</div>
-			<div class="table-wrap">
-				<table id="table-lastbag">
-					<thead>
-						<tr>
-							<th>לקוח</th>
-							<th>טלפון</th>
-							<th>שקים שנשארו</th>
-							<th>פעולות</th>
-						</tr>
-					</thead>
-					<tbody></tbody>
-				</table>
-			</div>
-			<div class="empty-hint hidden">
-				<svg class="empty-illustration" width="56" height="56" aria-hidden="true"><use href="#icon-dog-sit"></use></svg>
-				<p>כל הכבוד, אין לקוחות שצריכים חידוש כרגע 🎉</p>
-			</div>
-			<div class="pagination" id="lastbag-pagination"></div>
-		</section>
-
-		<section class="table-section">
-			<h2>🔁 ממתינים לחידוש</h2>
-			<div class="toolbar toolbar--end">
-				<select id="sort-lastbagwaiting" class="sort-select" aria-label="מיון">
-					<option value="date">מיון: לפי תאריך חזרה</option>
-					<option value="name">מיון: לפי שם (א-ב)</option>
-				</select>
-			</div>
-			<div class="table-wrap">
-				<table id="table-lastbag-waiting">
-					<thead>
-						<tr>
-							<th>לקוח</th>
-							<th>טלפון</th>
-							<th>לחזור אליו בתאריך</th>
-							<th>פעולות</th>
-						</tr>
-					</thead>
-					<tbody></tbody>
-				</table>
-			</div>
-			<div class="empty-hint hidden">
-				<svg class="empty-illustration" width="56" height="56" aria-hidden="true"><use href="#icon-cat-sit"></use></svg>
-				<p>אין לקוחות שדחו את שיחת החידוש כרגע</p>
-			</div>
-			<div class="pagination" id="lastbagwaiting-pagination"></div>
-		</section>
-	</div>
-
 	<div class="page" data-page="stats">
 		<section class="table-section">
 			<h2>📊 פעילות החודש</h2>
@@ -237,7 +172,7 @@
 		</section>
 
 		<section class="table-section">
-			<h2>📦 שקים שנמסרו - 14 הימים האחרונים</h2>
+			<h2>📦 משיכות - 14 הימים האחרונים</h2>
 			<div id="stats-chart" class="chart-wrap"></div>
 		</section>
 
@@ -254,6 +189,6 @@
 </div>
 
 <script src="config.js?v=10"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
